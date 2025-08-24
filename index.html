@@ -1,0 +1,1667 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D放大镜模拟教学平台</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            overflow: hidden;
+            height: 100vh;
+            user-select: none;
+            touch-action: none;
+        }
+
+        .container {
+            display: flex;
+            height: 100vh;
+            position: relative;
+        }
+
+        /* 3D渲染区域 */
+        .viewport {
+            flex: 1;
+            position: relative;
+            background: radial-gradient(circle, #a8e6cf 0%, #88d8c0 100%);
+        }
+
+        #canvas3d {
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+        }
+
+        #canvas3d:active {
+            cursor: grabbing;
+        }
+
+        /* 右侧控制面板 */
+        .control-panel {
+            width: 320px;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 20px;
+            overflow-y: auto;
+            border-left: 3px solid #ff6b6b;
+            box-shadow: -5px 0 20px rgba(0, 0, 0, 0.1);
+        }
+
+        .panel-title {
+            font-size: 24px;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 20px;
+            text-align: center;
+            background: linear-gradient(45deg, #ff6b6b, #ffa500);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .control-group {
+            margin-bottom: 25px;
+            padding: 15px;
+            background: rgba(255, 255, 255, 0.8);
+            border-radius: 15px;
+            border: 2px solid #e0e0e0;
+            transition: all 0.3s ease;
+        }
+
+        .control-group:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+            border-color: #ff6b6b;
+        }
+
+        .control-label {
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 16px;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 12px 20px;
+            margin: 8px 0;
+            border: none;
+            border-radius: 25px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn-primary {
+            background: linear-gradient(45deg, #ff6b6b, #ff8e8e);
+            color: white;
+            box-shadow: 0 4px 15px rgba(255, 107, 107, 0.4);
+        }
+
+        .btn-secondary {
+            background: linear-gradient(45deg, #4ecdc4, #7ed6cc);
+            color: white;
+            box-shadow: 0 4px 15px rgba(78, 205, 196, 0.4);
+        }
+
+        .btn-success {
+            background: linear-gradient(45deg, #a8e6cf, #88d8c0);
+            color: #333;
+            box-shadow: 0 4px 15px rgba(168, 230, 207, 0.4);
+        }
+
+        .btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+        }
+
+        .btn:active {
+            transform: translateY(-1px);
+        }
+
+        .btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+            transition: left 0.5s;
+        }
+
+        .btn:hover::before {
+            left: 100%;
+        }
+
+        .slider-container {
+            margin: 10px 0;
+        }
+
+        .slider {
+            width: 100%;
+            height: 8px;
+            border-radius: 4px;
+            background: #ddd;
+            outline: none;
+            -webkit-appearance: none;
+            margin: 10px 0;
+        }
+
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: linear-gradient(45deg, #ff6b6b, #ff8e8e);
+            cursor: pointer;
+            box-shadow: 0 2px 10px rgba(255, 107, 107, 0.4);
+            transition: all 0.3s ease;
+        }
+
+        .slider::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+            box-shadow: 0 4px 15px rgba(255, 107, 107, 0.6);
+        }
+
+        .info-panel {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            padding: 15px;
+            border-radius: 15px;
+            margin-top: 10px;
+        }
+
+        .info-title {
+            font-weight: bold;
+            font-size: 18px;
+            margin-bottom: 10px;
+            color: #fff;
+        }
+
+        .info-text {
+            font-size: 14px;
+            line-height: 1.6;
+            color: rgba(255, 255, 255, 0.9);
+        }
+
+        /* 左侧知识气泡区域 */
+        .knowledge-bubbles {
+            position: absolute;
+            left: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 100;
+            pointer-events: none;
+        }
+
+        .knowledge-bubble {
+            position: relative;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px 20px;
+            border-radius: 25px;
+            margin-bottom: 15px;
+            max-width: 300px;
+            box-shadow: 0 8px 25px rgba(102, 126, 234, 0.3);
+            opacity: 0;
+            transform: translateX(-30px);
+            transition: all 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            pointer-events: auto;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(10px);
+            animation: bubbleFloat 3s ease-in-out infinite;
+        }
+
+        .knowledge-bubble.show {
+            opacity: 1;
+            transform: translateX(0);
+        }
+
+        .knowledge-bubble:nth-child(1) { animation-delay: 0s; }
+        .knowledge-bubble:nth-child(2) { animation-delay: 0.5s; }
+        .knowledge-bubble:nth-child(3) { animation-delay: 1s; }
+
+        @keyframes bubbleFloat {
+            0%, 100% { transform: translateY(0px) translateX(0px); }
+            25% { transform: translateY(-3px) translateX(2px); }
+            50% { transform: translateY(0px) translateX(-2px); }
+            75% { transform: translateY(3px) translateX(1px); }
+        }
+
+        .knowledge-bubble::before {
+            content: '';
+            position: absolute;
+            right: -8px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 0;
+            height: 0;
+            border-left: 10px solid #667eea;
+            border-top: 8px solid transparent;
+            border-bottom: 8px solid transparent;
+        }
+
+        .knowledge-bubble::after {
+            content: '';
+            position: absolute;
+            top: -2px;
+            left: -2px;
+            right: -2px;
+            bottom: -2px;
+            background: linear-gradient(45deg, #ff6b6b, #4ecdc4, #45b7d1, #96ceb4);
+            border-radius: 27px;
+            z-index: -1;
+            animation: gradient-shift 3s ease infinite;
+        }
+
+        @keyframes gradient-shift {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 0.6; }
+        }
+
+        .bubble-icon {
+            display: inline-block;
+            font-size: 20px;
+            margin-right: 8px;
+            animation: bounce 2s infinite;
+        }
+
+        @keyframes bounce {
+            0%, 20%, 50%, 80%, 100% { transform: translateY(0); }
+            40% { transform: translateY(-3px); }
+            60% { transform: translateY(-2px); }
+        }
+
+        .bubble-title {
+            font-size: 16px;
+            font-weight: bold;
+            margin-bottom: 8px;
+            color: #fff;
+            display: flex;
+            align-items: center;
+        }
+
+        .bubble-content {
+            font-size: 14px;
+            line-height: 1.5;
+            color: rgba(255, 255, 255, 0.95);
+        }
+
+        .bubble-highlight {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 2px 6px;
+            border-radius: 10px;
+            margin: 0 2px;
+            font-weight: bold;
+        }
+
+        .bubble-list {
+            margin: 8px 0;
+            padding-left: 15px;
+        }
+
+        .bubble-list li {
+            margin: 4px 0;
+            list-style: none;
+            position: relative;
+        }
+
+        .bubble-list li::before {
+            content: '✨';
+            position: absolute;
+            left: -15px;
+            color: #ffd700;
+        }
+
+        /* 顶部工具栏 */
+        .toolbar {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 1000;
+            display: flex;
+            gap: 15px;
+        }
+
+        .tool-btn {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            border: none;
+            background: rgba(255, 255, 255, 0.9);
+            color: #333;
+            font-size: 24px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .tool-btn:hover {
+            transform: translateY(-3px) scale(1.1);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+            background: white;
+        }
+
+        .tool-btn.active {
+            background: linear-gradient(45deg, #ff6b6b, #ff8e8e);
+            color: white;
+        }
+
+        /* 加载动画 */
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 18px;
+            z-index: 1000;
+        }
+
+        .loading::after {
+            content: '';
+            width: 40px;
+            height: 40px;
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-top: 4px solid white;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            display: block;
+            margin: 10px auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* 响应式设计 */
+        @media (max-width: 768px) {
+            .control-panel {
+                width: 100%;
+                position: absolute;
+                bottom: 0;
+                height: 40%;
+                border-left: none;
+                border-top: 3px solid #ff6b6b;
+                transform: translateY(60%);
+                transition: transform 0.3s ease;
+            }
+
+            .control-panel.open {
+                transform: translateY(0);
+            }
+
+            .toolbar {
+                top: 10px;
+                left: 10px;
+            }
+
+            .tool-btn {
+                width: 50px;
+                height: 50px;
+                font-size: 20px;
+            }
+        }
+
+        /* 动画效果 */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+
+        .floating {
+            animation: float 3s ease-in-out infinite;
+        }
+
+        /* 粒子效果背景 */
+        .particles {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            opacity: 0.6;
+        }
+
+        .particle {
+            position: absolute;
+            width: 4px;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.8);
+            border-radius: 50%;
+            animation: particle-float 6s ease-in-out infinite;
+        }
+
+        @keyframes particle-float {
+            0%, 100% {
+                transform: translateY(0px) translateX(0px);
+                opacity: 0;
+            }
+            10%, 90% {
+                opacity: 1;
+            }
+            50% {
+                transform: translateY(-100px) translateX(50px);
+                opacity: 0.8;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 粒子背景效果 -->
+        <div class="particles" id="particles"></div>
+        
+        <!-- 左侧知识气泡 -->
+        <div class="knowledge-bubbles" id="knowledgeBubbles">
+            <div class="knowledge-bubble show" id="mainBubble">
+                <div class="bubble-title">
+                    <span class="bubble-icon">🔍</span>
+                    <span>实时知识点</span>
+                </div>
+                <div class="bubble-content" id="bubbleText">
+                    放大镜是一种<span class="bubble-highlight">凸透镜</span>，能够将物体放大。当物体位于焦点以内时，我们看到的是正立、放大的虚像。
+                </div>
+            </div>
+            
+            <div class="knowledge-bubble" id="structureBubble" style="display: none;">
+                <div class="bubble-title">
+                    <span class="bubble-icon">⚡</span>
+                    <span>结构特点</span>
+                </div>
+                <div class="bubble-content">
+                    <ul class="bubble-list">
+                        <li><span class="bubble-highlight">🟠 中心厚度</span>最大</li>
+                        <li><span class="bubble-highlight">🔵 边缘厚度</span>较薄</li>
+                        <li><span class="bubble-highlight">🟢 弧形截面</span>结构</li>
+                        <li><span class="bubble-highlight">⚪ 高透光性</span>材质</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="knowledge-bubble" id="principleBubble" style="display: none;">
+                <div class="bubble-title">
+                    <span class="bubble-icon">🌟</span>
+                    <span>光学原理</span>
+                </div>
+                <div class="bubble-content">
+                    <ul class="bubble-list">
+                        <li>📏 平行光线<span class="bubble-highlight">垂直入射</span></li>
+                        <li>🔄 透镜内部<span class="bubble-highlight">发生折射</span></li>
+                        <li>🎯 汇聚到<span class="bubble-highlight">焦点</span>形成像</li>
+                        <li>🔬 物体被<span class="bubble-highlight">放大</span>显示</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 顶部工具栏 -->
+        <div class="toolbar">
+            <button class="tool-btn" id="resetBtn" title="重置视角">🔄</button>
+            <button class="tool-btn" id="explodeBtn" title="爆炸视图">💥</button>
+            <button class="tool-btn" id="rayBtn" title="光线演示">🌟</button>
+            <button class="tool-btn" id="infoBtn" title="显示信息">ℹ️</button>
+        </div>
+
+        <!-- 3D渲染区域 -->
+        <div class="viewport">
+            <canvas id="canvas3d"></canvas>
+            <div class="loading" id="loading">加载3D模型中...</div>
+        </div>
+
+        <!-- 右侧控制面板 -->
+        <div class="control-panel">
+            <h2 class="panel-title">🔍 放大镜探索</h2>
+            
+            <div class="control-group">
+                <div class="control-label">🎯 视角控制</div>
+                <button class="btn btn-primary" id="frontView">正面视图</button>
+                <button class="btn btn-secondary" id="sideView">侧面视图</button>
+                <button class="btn btn-success" id="topView">俯视图</button>
+            </div>
+
+            <div class="control-group">
+                <div class="control-label">🔧 部件操作</div>
+                <button class="btn btn-primary" id="explodeParts">拆解部件</button>
+                <button class="btn btn-secondary" id="assembleParts">组装部件</button>
+                <button class="btn btn-success" id="focusLens">聚焦镜片</button>
+            </div>
+
+            <div class="control-group">
+                <div class="control-label">⚙️ 参数调节</div>
+                <div class="slider-container">
+                    <label>放大倍数：<span id="magnificationValue">2</span>x</label>
+                    <input type="range" class="slider" id="magnificationSlider" min="1" max="10" value="2">
+                </div>
+                <div class="slider-container">
+                    <label>焦距：<span id="focalValue">10</span>cm</label>
+                    <input type="range" class="slider" id="focalSlider" min="5" max="30" value="10">
+                </div>
+            </div>
+
+            <div class="control-group">
+                <div class="control-label">🌈 效果选择</div>
+                <button class="btn btn-primary" id="showRays">显示光线</button>
+                <button class="btn btn-secondary" id="showGrid">显示网格</button>
+                <button class="btn btn-success" id="animateDemo">动画演示</button>
+                <button class="btn btn-primary" id="showAuxLines">辅助线条</button>
+            </div>
+
+            <div class="info-panel">
+                <div class="info-title">📚 知识点</div>
+                <div class="info-text" id="infoText">
+                    放大镜是一种凸透镜，能够将物体放大。当物体位于焦点以内时，我们看到的是正立、放大的虚像。点击不同的按钮来探索放大镜的各个部分和工作原理！
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Three.js库 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- 轨道控制器 -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- TWEEN动画库 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tween.js/18.6.4/tween.umd.js"></script>
+
+    <script>
+        // 全局变量
+        let scene, camera, renderer, controls;
+        let magnifierGroup, lensGroup, frameGroup, handleGroup;
+        let isExploded = false;
+        let showRays = false;
+        let rayLines = [];
+        let particles = [];
+
+        // 初始化3D场景
+        function init3D() {
+            // 创建场景
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB);
+
+            // 创建相机
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(5, 3, 5);
+
+            // 创建渲染器
+            const canvas = document.getElementById('canvas3d');
+            renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+            renderer.setSize(window.innerWidth - 320, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+            // 创建轨道控制器
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.enableZoom = true;
+            controls.enablePan = true;
+            controls.maxDistance = 20;
+            controls.minDistance = 2;
+
+            // 添加光照
+            setupLighting();
+
+            // 创建放大镜模型
+            createMagnifier();
+
+            // 创建背景粒子
+            createParticles();
+
+            // 隐藏加载动画
+            document.getElementById('loading').style.display = 'none';
+
+            // 开始渲染循环
+            animate();
+        }
+
+        // 设置光照
+        function setupLighting() {
+            // 环境光
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+
+            // 主要方向光
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(10, 10, 5);
+            directionalLight.castShadow = true;
+            directionalLight.shadow.mapSize.width = 2048;
+            directionalLight.shadow.mapSize.height = 2048;
+            scene.add(directionalLight);
+
+            // 点光源
+            const pointLight = new THREE.PointLight(0xfff8dc, 0.5, 50);
+            pointLight.position.set(-5, 5, -5);
+            scene.add(pointLight);
+        }
+
+        // 创建放大镜模型
+        function createMagnifier() {
+            magnifierGroup = new THREE.Group();
+
+            // 创建镜片
+            createLens();
+
+            // 创建镜框
+            createFrame();
+
+            // 创建手柄
+            createHandle();
+
+            scene.add(magnifierGroup);
+        }
+
+        // 创建镜片
+        function createLens() {
+            lensGroup = new THREE.Group();
+
+            // 创建可观察的凸透镜形状
+            const lensGeometry = new THREE.SphereGeometry(1.4, 64, 64);
+            const lensMaterial = new THREE.MeshPhysicalMaterial({
+                color: 0xe8f4fd,
+                transparent: true,
+                opacity: 0.35, // 适度透明，能看清形状
+                roughness: 0.02,
+                metalness: 0.0,
+                clearcoat: 1.0,
+                clearcoatRoughness: 0.01,
+                transmission: 0.8,
+                thickness: 0.3,
+                ior: 1.52 // 玻璃的折射率
+            });
+
+            const lens = new THREE.Mesh(lensGeometry, lensMaterial);
+            lens.position.set(0, 0, 0);
+            // 适度压扁，让凸透镜形状可见但真实
+            lens.scale.set(1, 1, 0.35); // 平衡真实性和可见性
+            lens.castShadow = true;
+            lens.receiveShadow = true;
+            lensGroup.add(lens);
+
+            // 添加边缘高光，突出凸透镜弧形
+            const edgeHighlightGeometry = new THREE.TorusGeometry(1.38, 0.01, 8, 32);
+            const edgeHighlightMaterial = new THREE.MeshBasicMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.8
+            });
+            const edgeHighlight = new THREE.Mesh(edgeHighlightGeometry, edgeHighlightMaterial);
+            lensGroup.add(edgeHighlight);
+
+            // 添加真实的镜面反射效果
+            const mirrorGeometry = new THREE.CircleGeometry(1.4, 64);
+            const mirrorMaterial = new THREE.MeshPhongMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.02, // 非常轻微的反射
+                shininess: 150,
+                reflectivity: 0.95
+            });
+            const mirrorFront = new THREE.Mesh(mirrorGeometry, mirrorMaterial);
+            mirrorFront.position.z = 0.18; // 调整到镜片表面
+            lensGroup.add(mirrorFront);
+            
+            const mirrorBack = new THREE.Mesh(mirrorGeometry, mirrorMaterial);
+            mirrorBack.position.z = -0.18;
+            mirrorBack.rotation.y = Math.PI;
+            lensGroup.add(mirrorBack);
+
+            // 添加凸透镜厚度可视化边界
+            const outlineGeometry = new THREE.TorusGeometry(1.4, 0.025, 12, 48);
+            const outlineMaterial = new THREE.MeshBasicMaterial({
+                color: 0x4488cc,
+                transparent: true,
+                opacity: 0.9
+            });
+            const outline = new THREE.Mesh(outlineGeometry, outlineMaterial);
+            lensGroup.add(outline);
+
+            // 添加中心厚度指示点
+            const centerGeometry = new THREE.SphereGeometry(0.04, 12, 12);
+            const centerMaterial = new THREE.MeshBasicMaterial({
+                color: 0xff6b47,
+                transparent: true,
+                opacity: 0.9
+            });
+            const centerMark = new THREE.Mesh(centerGeometry, centerMaterial);
+            centerMark.position.set(0, 0, 0);
+            lensGroup.add(centerMark);
+
+            // 添加厚度变化指示环
+            for (let i = 1; i <= 2; i++) {
+                const radius = 1.4 - (i * 0.4);
+                const thicknessRingGeometry = new THREE.TorusGeometry(radius, 0.015, 8, 24);
+                const thicknessRingMaterial = new THREE.MeshBasicMaterial({
+                    color: 0x66aaff,
+                    transparent: true,
+                    opacity: 0.7 - (i * 0.2)
+                });
+                const thicknessRing = new THREE.Mesh(thicknessRingGeometry, thicknessRingMaterial);
+                lensGroup.add(thicknessRing);
+            }
+
+            // 添加弧形厚度指示线
+            for (let i = 0; i < 4; i++) {
+                const angle = (i / 4) * Math.PI * 2;
+                const points = [];
+                
+                // 创建从边缘到中心的弧线，显示厚度变化
+                for (let j = 0; j <= 20; j++) {
+                    const t = j / 20;
+                    const currentRadius = 1.3 * (1 - t);
+                    const height = Math.sin(t * Math.PI) * 0.15; // 弧形高度
+                    const x = Math.cos(angle) * currentRadius;
+                    const y = Math.sin(angle) * currentRadius;
+                    points.push(new THREE.Vector3(x, y, height));
+                }
+                
+                const curveGeometry = new THREE.BufferGeometry().setFromPoints(points);
+                const curveMaterial = new THREE.LineBasicMaterial({
+                    color: 0x88cc44,
+                    transparent: true,
+                    opacity: 0.8
+                });
+                const curve = new THREE.Line(curveGeometry, curveMaterial);
+                lensGroup.add(curve);
+            }
+
+            // 保持简洁，只在需要时通过辅助线显示结构细节
+
+            // 辅助的厚度指示线（可选显示，教学时使用）
+            for (let i = 0; i < 8; i++) {
+                const angle = (i / 8) * Math.PI * 2;
+                const x = Math.cos(angle) * 1.3;
+                const y = Math.sin(angle) * 1.3;
+                
+                const edgeLineGeometry = new THREE.CylinderGeometry(0.01, 0.01, 0.15, 6);
+                const edgeLineMaterial = new THREE.MeshBasicMaterial({
+                    color: 0x999999,
+                    transparent: true,
+                    opacity: 0.5
+                });
+                const edgeLine = new THREE.Mesh(edgeLineGeometry, edgeLineMaterial);
+                edgeLine.position.set(x, y, 0);
+                edgeLine.rotation.x = Math.PI / 2;
+                edgeLine.rotation.z = angle;
+                edgeLine.name = 'edgeLine';
+                edgeLine.visible = false; // 默认隐藏
+                lensGroup.add(edgeLine);
+            }
+
+            // 添加明显的凸透镜截面轮廓线
+            const profilePoints = [];
+            for (let i = 0; i <= 32; i++) {
+                const angle = (i / 32) * Math.PI; // 半圆
+                const radius = 1.4;
+                const x = Math.cos(angle) * radius;
+                const z = Math.sin(angle) * 0.18; // 适度夸大厚度，便于观察
+                profilePoints.push(new THREE.Vector3(x, 0, z));
+            }
+            
+            const profileGeometry = new THREE.BufferGeometry().setFromPoints(profilePoints);
+            const profileMaterial = new THREE.LineBasicMaterial({
+                color: 0xff8844,
+                linewidth: 3,
+                transparent: true,
+                opacity: 0.9
+            });
+            const profileLine = new THREE.Line(profileGeometry, profileMaterial);
+            profileLine.name = 'profileLine';
+            lensGroup.add(profileLine); // 默认显示
+            
+            // 添加对称的另一半轮廓
+            const profileLine2 = profileLine.clone();
+            profileLine2.rotation.y = Math.PI;
+            profileLine2.name = 'profileLine2';
+            lensGroup.add(profileLine2); // 默认显示
+            
+            // Y轴方向的截面轮廓
+            const profilePointsY = [];
+            for (let i = 0; i <= 32; i++) {
+                const angle = (i / 32) * Math.PI;
+                const radius = 1.4;
+                const y = Math.cos(angle) * radius;
+                const z = Math.sin(angle) * 0.18;
+                profilePointsY.push(new THREE.Vector3(0, y, z));
+            }
+            
+            const profileGeometryY = new THREE.BufferGeometry().setFromPoints(profilePointsY);
+            const profileMaterialY = new THREE.LineBasicMaterial({
+                color: 0xaa44ff,
+                linewidth: 3,
+                transparent: true,
+                opacity: 0.9
+            });
+            const profileLineY = new THREE.Line(profileGeometryY, profileMaterialY);
+            profileLineY.name = 'profileLineY';
+            lensGroup.add(profileLineY);
+            
+            const profileLineY2 = profileLineY.clone();
+            profileLineY2.rotation.z = Math.PI;
+            profileLineY2.name = 'profileLineY2';
+            lensGroup.add(profileLineY2);
+
+            magnifierGroup.add(lensGroup);
+        }
+
+        // 创建镜框
+        function createFrame() {
+            frameGroup = new THREE.Group();
+
+            // 外圈镜框 - 与镜片方向一致，不旋转
+            const frameGeometry = new THREE.TorusGeometry(1.55, 0.08, 12, 60);
+            const frameMaterial = new THREE.MeshPhongMaterial({
+                color: 0xFFD700,
+                shininess: 50
+            });
+
+            const frame = new THREE.Mesh(frameGeometry, frameMaterial);
+            // 不旋转，保持与镜片相同的方向
+            frame.castShadow = true;
+            frameGroup.add(frame);
+
+            // 添加内边框，突出镜片边缘
+            const innerFrameGeometry = new THREE.TorusGeometry(1.45, 0.03, 8, 40);
+            const innerFrameMaterial = new THREE.MeshPhongMaterial({
+                color: 0xC0C0C0,
+                shininess: 80
+            });
+            const innerFrame = new THREE.Mesh(innerFrameGeometry, innerFrameMaterial);
+            frameGroup.add(innerFrame);
+
+            // 创建连接部分 - 连接镜框和手柄
+            const connectorGeometry = new THREE.CylinderGeometry(0.12, 0.15, 0.3, 8);
+            const connectorMaterial = new THREE.MeshPhongMaterial({
+                color: 0xFFD700,
+                shininess: 30
+            });
+            const connector = new THREE.Mesh(connectorGeometry, connectorMaterial);
+            connector.position.set(0, -1.75, 0);
+            connector.castShadow = true;
+            frameGroup.add(connector);
+
+            // 添加连接过渡部分
+            const transitionGeometry = new THREE.SphereGeometry(0.15, 16, 8);
+            const transitionMaterial = new THREE.MeshPhongMaterial({
+                color: 0xFFD700,
+                shininess: 30
+            });
+            const transition = new THREE.Mesh(transitionGeometry, transitionMaterial);
+            transition.position.set(0, -1.6, 0);
+            transition.scale.y = 0.6; // 扁平化
+            frameGroup.add(transition);
+
+            magnifierGroup.add(frameGroup);
+        }
+
+        // 创建手柄
+        function createHandle() {
+            handleGroup = new THREE.Group();
+
+            // 手柄主体 - 调整位置使其与镜框连接
+            const handleGeometry = new THREE.CylinderGeometry(0.12, 0.15, 2.5, 16);
+            const handleMaterial = new THREE.MeshPhongMaterial({
+                color: 0x8B4513,
+                shininess: 20
+            });
+
+            const handle = new THREE.Mesh(handleGeometry, handleMaterial);
+            handle.position.set(0, -3.2, 0); // 调整位置使其连接到镜框
+            handle.castShadow = true;
+            handleGroup.add(handle);
+
+            // 手柄顶部连接部分
+            const handleTopGeometry = new THREE.CylinderGeometry(0.15, 0.12, 0.4, 16);
+            const handleTop = new THREE.Mesh(handleTopGeometry, handleMaterial);
+            handleTop.position.set(0, -2.0, 0); // 与镜框连接部分重叠
+            handleTop.castShadow = true;
+            handleGroup.add(handleTop);
+
+            // 手柄装饰环 - 调整位置
+            for (let i = 0; i < 3; i++) {
+                const ringGeometry = new THREE.TorusGeometry(0.16, 0.02, 8, 20);
+                const ringMaterial = new THREE.MeshPhongMaterial({
+                    color: 0xFFD700
+                });
+                const ring = new THREE.Mesh(ringGeometry, ringMaterial);
+                ring.position.set(0, -2.5 - i * 0.4, 0);
+                ring.rotation.x = Math.PI / 2;
+                handleGroup.add(ring);
+            }
+
+            // 手柄底部握把
+            const gripGeometry = new THREE.SphereGeometry(0.18, 16, 16);
+            const gripMaterial = new THREE.MeshPhongMaterial({
+                color: 0x654321,
+                shininess: 15
+            });
+            const grip = new THREE.Mesh(gripGeometry, gripMaterial);
+            grip.position.set(0, -4.3, 0);
+            grip.scale.y = 0.7; // 扁平化
+            grip.castShadow = true;
+            handleGroup.add(grip);
+
+            magnifierGroup.add(handleGroup);
+        }
+
+        // 创建粒子效果
+        function createParticles() {
+            const particleCount = 50;
+            const particleGeometry = new THREE.SphereGeometry(0.02, 8, 8);
+            const particleMaterial = new THREE.MeshBasicMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.6
+            });
+
+            for (let i = 0; i < particleCount; i++) {
+                const particle = new THREE.Mesh(particleGeometry, particleMaterial);
+                particle.position.set(
+                    (Math.random() - 0.5) * 20,
+                    (Math.random() - 0.5) * 20,
+                    (Math.random() - 0.5) * 20
+                );
+                particles.push(particle);
+                scene.add(particle);
+            }
+        }
+
+        // 动画循环
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // 更新控制器
+            controls.update();
+
+            // 更新粒子动画
+            updateParticles();
+
+            // 更新Tween动画
+            TWEEN.update();
+
+            // 渲染场景
+            renderer.render(scene, camera);
+        }
+
+        // 更新粒子动画
+        function updateParticles() {
+            particles.forEach(particle => {
+                particle.rotation.x += 0.01;
+                particle.rotation.y += 0.01;
+                
+                // 简单的浮动效果
+                particle.position.y += Math.sin(Date.now() * 0.001 + particle.position.x) * 0.001;
+            });
+        }
+
+        // 爆炸视图
+        function explodeParts() {
+            if (isExploded) {
+                // 组装回去
+                new TWEEN.Tween(lensGroup.position)
+                    .to({ x: 0, y: 0, z: 0 }, 1000)
+                    .easing(TWEEN.Easing.Back.Out)
+                    .start();
+
+                new TWEEN.Tween(frameGroup.position)
+                    .to({ x: 0, y: 0, z: 0 }, 1000)
+                    .easing(TWEEN.Easing.Back.Out)
+                    .start();
+
+                new TWEEN.Tween(handleGroup.position)
+                    .to({ x: 0, y: 0, z: 0 }, 1000)
+                    .easing(TWEEN.Easing.Back.Out)
+                    .start();
+
+                const assembledText = '放大镜已组装完成。镜片、镜框和手柄连接成一个完整的工具。';
+                document.getElementById('infoText').textContent = assembledText;
+                updateMainBubble('🔍 <span class="bubble-highlight">组装完成</span>：放大镜由<span class="bubble-highlight">镜片</span>、<span class="bubble-highlight">镜框</span>和<span class="bubble-highlight">手柄</span>三部分组成。');
+                
+                // 隐藏所有额外气泡，只显示主气泡
+                showOnlyBubbles([]);
+                highlightBubbleSection('structureBubble', false);
+                highlightBubbleSection('principleBubble', false);
+            } else {
+                // 拆解 - 更合理的拆解位置
+                new TWEEN.Tween(lensGroup.position)
+                    .to({ x: 0, y: 2.5, z: 0 }, 1000)
+                    .easing(TWEEN.Easing.Back.Out)
+                    .start();
+
+                new TWEEN.Tween(frameGroup.position)
+                    .to({ x: -2.5, y: 0.5, z: 0 }, 1000)
+                    .easing(TWEEN.Easing.Back.Out)
+                    .start();
+
+                new TWEEN.Tween(handleGroup.position)
+                    .to({ x: 2.5, y: -1.5, z: 0 }, 1000)
+                    .easing(TWEEN.Easing.Back.Out)
+                    .start();
+
+                const explodedText = '放大镜已拆解！观察凸透镜特征：🟠橙色球=中心最厚，🔵蓝色环=厚度层次，🟠橙线=X轴截面，🟣紫线=Y轴截面，🟢绿弧=厚度变化。';
+                document.getElementById('infoText').textContent = explodedText;
+                updateMainBubble('🔍 <span class="bubble-highlight">拆解模式</span>：现在可以清楚观察到凸透镜的<span class="bubble-highlight">厚度变化</span>和<span class="bubble-highlight">弧形结构</span>！');
+                
+                // 显示结构特点气泡
+                showOnlyBubbles(['structureBubble']);
+                highlightBubbleSection('structureBubble', true);
+            }
+            isExploded = !isExploded;
+        }
+
+        // 显示光线
+        function toggleRays() {
+            if (showRays) {
+                // 隐藏光线
+                rayLines.forEach(line => {
+                    if (line && line.parent) {
+                        scene.remove(line);
+                    }
+                });
+                rayLines = [];
+                
+                // 清除旧的焦点标记
+                const oldFocus = scene.getObjectByName('focusPoint');
+                if (oldFocus) scene.remove(oldFocus);
+                const oldLabel = scene.getObjectByName('focusLabel');
+                if (oldLabel) scene.remove(oldLabel);
+                const oldAxis = scene.getObjectByName('opticalAxis');
+                if (oldAxis) scene.remove(oldAxis);
+                
+                const hideRayText = '光线演示已关闭。';
+                document.getElementById('infoText').textContent = hideRayText;
+                updateMainBubble('🔍 <span class="bubble-highlight">结构观察</span>：光线已隐藏，现在专注观察<span class="bubble-highlight">放大镜结构</span>！');
+                
+                // 隐藏光学原理气泡
+                hideBubble('principleBubble');
+                highlightBubbleSection('principleBubble', false);
+                showRays = false;
+            } else {
+                // 确保清除之前的光线
+                rayLines.forEach(line => {
+                    if (line && line.parent) {
+                        scene.remove(line);
+                    }
+                });
+                rayLines = [];
+                
+                // 显示新的光线
+                createRayLines();
+                const rayText = '光线演示：绿色线条是垂直射入镜面的平行光线，红色线条是经凸透镜折射后汇聚到焦点F的光线。白色线是光轴。';
+                document.getElementById('infoText').textContent = rayText;
+                updateMainBubble('🌟 <span class="bubble-highlight">光线演示</span>：观察平行光线如何经过<span class="bubble-highlight">凸透镜折射</span>后汇聚到焦点！');
+                
+                // 显示光学原理气泡
+                showOnlyBubbles(['principleBubble']);
+                highlightBubbleSection('principleBubble', true);
+                showRays = true;
+            }
+        }
+
+        // 创建光线
+        function createRayLines() {
+            // 确保清空rayLines数组
+            rayLines = [];
+            
+            const incidentRayMaterial = new THREE.LineBasicMaterial({ 
+                color: 0x00ff00, 
+                linewidth: 5,
+                transparent: true,
+                opacity: 0.9
+            });
+            
+            const refractedRayMaterial = new THREE.LineBasicMaterial({ 
+                color: 0xff0000, 
+                linewidth: 5,
+                transparent: true,
+                opacity: 0.9
+            });
+
+            // 垂直入射的平行光线 - 沿Z轴方向垂直射入镜面
+            for (let i = -2.5; i <= 2.5; i += 0.4) {
+                if (Math.abs(i) > 1.3) continue; // 只在镜片范围内
+
+                // 入射光线 - 垂直射入镜面（沿Z轴方向，Y轴分布）
+                const incidentPoints = [];
+                incidentPoints.push(new THREE.Vector3(0, i, -8)); // 入射光线起点（Z轴负方向，Y轴分布）
+                incidentPoints.push(new THREE.Vector3(0, i, 0));   // 镜片入射点
+
+                const incidentGeometry = new THREE.BufferGeometry().setFromPoints(incidentPoints);
+                const incidentLine = new THREE.Line(incidentGeometry, incidentRayMaterial);
+                rayLines.push(incidentLine);
+                scene.add(incidentLine);
+
+                // 折射后的光线 - 汇聚到焦点
+                const refractedPoints = [];
+                refractedPoints.push(new THREE.Vector3(0, i, 0));   // 镜片出射点
+                
+                // 计算汇聚点（焦点）
+                const focalLength = 3;
+                const focalPoint = new THREE.Vector3(0, 0, focalLength); // 焦点在Z轴上
+                refractedPoints.push(focalPoint);
+                
+                // 延长折射光线到更远处
+                const direction = new THREE.Vector3().subVectors(focalPoint, new THREE.Vector3(0, i, 0)).normalize();
+                const extendedPoint = new THREE.Vector3().addVectors(focalPoint, direction.multiplyScalar(3));
+                refractedPoints.push(extendedPoint);
+
+                const refractedGeometry = new THREE.BufferGeometry().setFromPoints(refractedPoints);
+                const refractedLine = new THREE.Line(refractedGeometry, refractedRayMaterial);
+                rayLines.push(refractedLine);
+                scene.add(refractedLine);
+            }
+
+            // 添加X轴方向的光线，形成网格效果
+            for (let i = -2.5; i <= 2.5; i += 0.8) {
+                if (Math.abs(i) > 1.3) continue; // 只在镜片范围内
+
+                // 入射光线 - X轴分布
+                const incidentPoints = [];
+                incidentPoints.push(new THREE.Vector3(i, 0, -8)); 
+                incidentPoints.push(new THREE.Vector3(i, 0, 0));
+
+                const incidentGeometry = new THREE.BufferGeometry().setFromPoints(incidentPoints);
+                const incidentLine = new THREE.Line(incidentGeometry, incidentRayMaterial);
+                rayLines.push(incidentLine);
+                scene.add(incidentLine);
+
+                // 折射后的光线
+                const refractedPoints = [];
+                refractedPoints.push(new THREE.Vector3(i, 0, 0));
+                
+                const focalLength = 3;
+                const focalPoint = new THREE.Vector3(0, 0, focalLength);
+                refractedPoints.push(focalPoint);
+                
+                const direction = new THREE.Vector3().subVectors(focalPoint, new THREE.Vector3(i, 0, 0)).normalize();
+                const extendedPoint = new THREE.Vector3().addVectors(focalPoint, direction.multiplyScalar(3));
+                refractedPoints.push(extendedPoint);
+
+                const refractedGeometry = new THREE.BufferGeometry().setFromPoints(refractedPoints);
+                const refractedLine = new THREE.Line(refractedGeometry, refractedRayMaterial);
+                rayLines.push(refractedLine);
+                scene.add(refractedLine);
+            }
+
+            // 添加光轴 - 沿Z轴方向
+            const axisPoints = [];
+            axisPoints.push(new THREE.Vector3(0, 0, -8));
+            axisPoints.push(new THREE.Vector3(0, 0, 8));
+            
+            const axisMaterial = new THREE.LineBasicMaterial({ 
+                color: 0xffffff, 
+                linewidth: 4,
+                transparent: true,
+                opacity: 0.8
+            });
+            
+            const axisGeometry = new THREE.BufferGeometry().setFromPoints(axisPoints);
+            const axisLine = new THREE.Line(axisGeometry, axisMaterial);
+            axisLine.name = 'opticalAxis';
+            rayLines.push(axisLine);
+            scene.add(axisLine);
+
+            // 添加焦点标记 - 更大更明显
+            const focusGeometry = new THREE.SphereGeometry(0.12, 16, 16);
+            const focusMaterial = new THREE.MeshBasicMaterial({ 
+                color: 0xff0000,
+                emissive: 0xff0000,
+                emissiveIntensity: 0.6
+            });
+            const focusPoint = new THREE.Mesh(focusGeometry, focusMaterial);
+            focusPoint.position.set(0, 0, 3);
+            focusPoint.name = 'focusPoint';
+            rayLines.push(focusPoint);
+            scene.add(focusPoint);
+
+            // 添加焦点标签
+            const focusLabel = createTextLabel('F (焦点)', 0.3);
+            focusLabel.position.set(0, -0.3, 3);
+            focusLabel.name = 'focusLabel';
+            rayLines.push(focusLabel);
+            scene.add(focusLabel);
+        }
+
+        // 创建文字标签
+        function createTextLabel(text, size) {
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            canvas.width = 256;
+            canvas.height = 64;
+            
+            context.fillStyle = '#ffffff';
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            context.fillStyle = '#000000';
+            context.font = '24px Arial';
+            context.textAlign = 'center';
+            context.fillText(text, canvas.width / 2, canvas.height / 2 + 8);
+            
+            const texture = new THREE.CanvasTexture(canvas);
+            const material = new THREE.SpriteMaterial({ map: texture });
+            const sprite = new THREE.Sprite(material);
+            sprite.scale.set(size * 4, size, 1);
+            
+            return sprite;
+        }
+
+        // 设置视角
+        function setView(type) {
+            let targetPosition;
+            let targetLookAt = new THREE.Vector3(0, 0, 0);
+
+            switch (type) {
+                case 'front':
+                    targetPosition = new THREE.Vector3(0, 0, 8);
+                    document.getElementById('infoText').textContent = '正面视图：可以清楚看到镜片的圆形结构和透明效果。';
+                    break;
+                case 'side':
+                    targetPosition = new THREE.Vector3(8, 0, 0);
+                    document.getElementById('infoText').textContent = '侧面视图：清楚观察凸透镜的弧形轮廓，注意中间厚（蓝色中心）、边缘薄的特征，以及显示厚度变化的边缘线条。';
+                    break;
+                case 'top':
+                    targetPosition = new THREE.Vector3(0, 8, 0);
+                    document.getElementById('infoText').textContent = '俯视图：从上方观察放大镜的整体结构布局。';
+                    break;
+            }
+
+            new TWEEN.Tween(camera.position)
+                .to(targetPosition, 1500)
+                .easing(TWEEN.Easing.Cubic.Out)
+                .onUpdate(() => {
+                    camera.lookAt(targetLookAt);
+                })
+                .start();
+        }
+
+        // 重置视角
+        function resetView() {
+            new TWEEN.Tween(camera.position)
+                .to({ x: 5, y: 3, z: 5 }, 1000)
+                .easing(TWEEN.Easing.Cubic.Out)
+                .start();
+
+            new TWEEN.Tween(controls.target)
+                .to({ x: 0, y: 0, z: 0 }, 1000)
+                .easing(TWEEN.Easing.Cubic.Out)
+                .start();
+
+            // 清理镜片材质，确保没有颜色残留
+            cleanLensMaterial();
+
+            document.getElementById('infoText').textContent = '视角已重置为默认角度。现在您可以自由旋转和缩放来探索放大镜。';
+        }
+
+        // 清理镜片材质
+        function cleanLensMaterial() {
+            lensGroup.children.forEach(child => {
+                if (child.material && child.userData.originalOpacity !== undefined) {
+                    child.material.opacity = child.userData.originalOpacity;
+                    child.material.emissive = child.userData.originalEmissive;
+                }
+            });
+        }
+
+        // 高亮显示凸透镜特征
+        function highlightConvexFeatures() {
+            // 临时增强镜片特征的可见性
+            lensGroup.children.forEach(child => {
+                if (child.material) {
+                    // 保存原始值
+                    if (!child.userData.originalOpacity) {
+                        child.userData.originalOpacity = child.material.opacity || 1;
+                        child.userData.originalEmissive = child.material.emissive ? child.material.emissive.clone() : new THREE.Color(0x000000);
+                    }
+                    
+                    // 高亮效果 - 只对可见的重要元素进行高亮
+                    if (child.material.color && child.material.color.getHex() === 0xff0000) {
+                        // 红色中心标记
+                        child.material.opacity = 1;
+                        child.material.emissive = new THREE.Color(0xff0000);
+                    } else if (child.material.color && child.material.color.getHex() === 0x0066ff) {
+                        // 蓝色轮廓线
+                        child.material.opacity = 1;
+                        child.material.emissive = new THREE.Color(0x0088ff);
+                    }
+                    // 不再高亮辅助线条，避免混淆
+                }
+            });
+
+            // 3秒后恢复正常
+            setTimeout(() => {
+                lensGroup.children.forEach(child => {
+                    if (child.material && child.userData.originalOpacity !== undefined) {
+                        child.material.opacity = child.userData.originalOpacity;
+                        child.material.emissive = child.userData.originalEmissive;
+                    }
+                });
+            }, 3000);
+        }
+
+        // 事件监听器
+        function setupEventListeners() {
+            // 工具栏按钮
+            document.getElementById('resetBtn').addEventListener('click', resetView);
+            document.getElementById('explodeBtn').addEventListener('click', explodeParts);
+            document.getElementById('rayBtn').addEventListener('click', toggleRays);
+
+            // 视角控制
+            document.getElementById('frontView').addEventListener('click', () => setView('front'));
+            document.getElementById('sideView').addEventListener('click', () => setView('side'));
+            document.getElementById('topView').addEventListener('click', () => setView('top'));
+
+            // 部件操作
+            document.getElementById('explodeParts').addEventListener('click', explodeParts);
+            document.getElementById('assembleParts').addEventListener('click', explodeParts);
+            document.getElementById('focusLens').addEventListener('click', () => {
+                new TWEEN.Tween(camera.position)
+                    .to({ x: 0, y: 0, z: 3 }, 1000)
+                    .easing(TWEEN.Easing.Cubic.Out)
+                    .start();
+                
+                // 高亮显示凸透镜特征
+                highlightConvexFeatures();
+                
+                const lensText = '聚焦镜片：🟠橙色中心=最厚处，🔵蓝色环=厚度层次，🟠🟣轮廓线=弧形截面，🟢绿弧=厚度变化，凸透镜特征清晰可见！';
+                document.getElementById('infoText').textContent = lensText;
+                updateMainBubble('🔍 <span class="bubble-highlight">镜片视角</span>：正在高亮显示凸透镜的<span class="bubble-highlight">关键特征</span>，观察厚度分布！');
+                
+                // 显示结构特点气泡
+                showOnlyBubbles(['structureBubble']);
+                highlightBubbleSection('structureBubble', true);
+            });
+
+            // 效果按钮
+            document.getElementById('showRays').addEventListener('click', toggleRays);
+            document.getElementById('showGrid').addEventListener('click', toggleGrid);
+            document.getElementById('animateDemo').addEventListener('click', startAnimationDemo);
+            document.getElementById('showAuxLines').addEventListener('click', toggleAuxiliaryLines);
+
+            // 滑块控制
+            document.getElementById('magnificationSlider').addEventListener('input', (e) => {
+                const value = e.target.value;
+                document.getElementById('magnificationValue').textContent = value;
+                // 这里可以添加放大倍数的视觉效果
+            });
+
+            document.getElementById('focalSlider').addEventListener('input', (e) => {
+                const value = e.target.value;
+                document.getElementById('focalValue').textContent = value;
+                // 这里可以添加焦距调节的视觉效果
+            });
+
+            // 触摸支持
+            setupTouchSupport();
+
+            // 窗口大小调整
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        // 切换网格
+        function toggleGrid() {
+            const gridHelper = scene.getObjectByName('gridHelper');
+            if (gridHelper) {
+                scene.remove(gridHelper);
+                document.getElementById('infoText').textContent = '参考网格已隐藏。';
+            } else {
+                const grid = new THREE.GridHelper(10, 10, 0x444444, 0x444444);
+                grid.name = 'gridHelper';
+                grid.material.transparent = true;
+                grid.material.opacity = 0.3;
+                scene.add(grid);
+                document.getElementById('infoText').textContent = '参考网格已显示，帮助您更好地理解空间关系。';
+            }
+        }
+
+        // 切换辅助线条
+        function toggleAuxiliaryLines() {
+            let auxLinesVisible = false;
+            
+            // 检查边缘线条的当前状态
+            lensGroup.children.forEach(child => {
+                if (child.name === 'edgeLine') {
+                    auxLinesVisible = child.visible;
+                }
+            });
+
+            // 切换所有辅助线条的可见性
+            lensGroup.children.forEach(child => {
+                if (child.name === 'edgeLine') {
+                    child.visible = !auxLinesVisible;
+                }
+            });
+
+            if (!auxLinesVisible) {
+                const auxText = '辅助线条已显示：灰色细线显示额外的厚度变化细节，配合彩色轮廓线分析凸透镜结构。';
+                document.getElementById('infoText').textContent = auxText;
+                updateMainBubble('📐 <span class="bubble-highlight">辅助线条</span>：灰色细线帮助分析凸透镜的<span class="bubble-highlight">厚度变化</span>细节！');
+                
+                // 确保结构特点气泡可见
+                if (isExploded) {
+                    showOnlyBubbles(['structureBubble']);
+                    highlightBubbleSection('structureBubble', true);
+                }
+            } else {
+                const hideText = '辅助线条已隐藏，显示主要的凸透镜特征标识。';
+                document.getElementById('infoText').textContent = hideText;
+                updateMainBubble('🔍 <span class="bubble-highlight">简洁模式</span>：只显示主要的凸透镜特征标识，视图更清爽！');
+                
+                if (isExploded) {
+                    highlightBubbleSection('structureBubble', false);
+                }
+            }
+        }
+
+        // 动画演示
+        function startAnimationDemo() {
+            document.getElementById('infoText').textContent = '开始自动演示放大镜的工作原理...';
+            
+            // 连续动画序列
+            setTimeout(() => {
+                document.getElementById('infoText').textContent = '第1步：拆解放大镜，观察各部件结构';
+                explodeParts();
+            }, 500);
+            
+            setTimeout(() => {
+                document.getElementById('infoText').textContent = '第2步：显示光线传播路径';
+                toggleRays();
+            }, 2500);
+            
+            setTimeout(() => {
+                document.getElementById('infoText').textContent = '第3步：侧面观察凸透镜特征和光线折射';
+                setView('side');
+            }, 4000);
+            
+            setTimeout(() => {
+                document.getElementById('infoText').textContent = '第4步：正面观察光线汇聚效果';
+                setView('front');
+            }, 6000);
+            
+            setTimeout(() => {
+                document.getElementById('infoText').textContent = '第5步：聚焦观察凸透镜的光学特性';
+                highlightConvexFeatures();
+            }, 8000);
+            
+            setTimeout(() => {
+                explodeParts();
+                toggleRays();
+                resetView();
+                document.getElementById('infoText').textContent = '演示完成！您已了解了放大镜的结构和光学原理。现在可以手动探索各个功能。';
+            }, 10000);
+        }
+
+        // 触摸支持
+        function setupTouchSupport() {
+            const canvas = document.getElementById('canvas3d');
+            let touchStart = null;
+            let touchDistance = 0;
+
+            // 触摸开始
+            canvas.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                if (e.touches.length === 1) {
+                    touchStart = {
+                        x: e.touches[0].clientX,
+                        y: e.touches[0].clientY
+                    };
+                } else if (e.touches.length === 2) {
+                    touchDistance = Math.sqrt(
+                        Math.pow(e.touches[0].clientX - e.touches[1].clientX, 2) +
+                        Math.pow(e.touches[0].clientY - e.touches[1].clientY, 2)
+                    );
+                }
+            });
+
+            // 触摸移动
+            canvas.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                if (e.touches.length === 2) {
+                    const currentDistance = Math.sqrt(
+                        Math.pow(e.touches[0].clientX - e.touches[1].clientX, 2) +
+                        Math.pow(e.touches[0].clientY - e.touches[1].clientY, 2)
+                    );
+                    const scale = currentDistance / touchDistance;
+                    camera.position.multiplyScalar(2 - scale);
+                    touchDistance = currentDistance;
+                }
+            });
+
+            // 触摸结束
+            canvas.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                touchStart = null;
+            });
+
+            // 防止默认触摸行为
+            document.addEventListener('touchmove', (e) => {
+                if (e.target === canvas) {
+                    e.preventDefault();
+                }
+            }, { passive: false });
+        }
+
+        // 窗口大小调整
+        function onWindowResize() {
+            const width = window.innerWidth - 320;
+            const height = window.innerHeight;
+
+            camera.aspect = width / height;
+            camera.updateProjectionMatrix();
+
+            renderer.setSize(width, height);
+        }
+
+        // 创建背景粒子动画
+        function createBackgroundParticles() {
+            const particlesContainer = document.getElementById('particles');
+            
+            for (let i = 0; i < 20; i++) {
+                const particle = document.createElement('div');
+                particle.className = 'particle';
+                particle.style.left = Math.random() * 100 + '%';
+                particle.style.animationDelay = Math.random() * 6 + 's';
+                particle.style.animationDuration = (6 + Math.random() * 4) + 's';
+                particlesContainer.appendChild(particle);
+            }
+        }
+
+        // 气泡显示控制
+        function showBubble(bubbleId) {
+            const bubble = document.getElementById(bubbleId);
+            if (bubble) {
+                bubble.style.display = 'block';
+                setTimeout(() => {
+                    bubble.classList.add('show');
+                }, 50);
+            }
+        }
+
+        function hideBubble(bubbleId) {
+            const bubble = document.getElementById(bubbleId);
+            if (bubble) {
+                bubble.classList.remove('show');
+                setTimeout(() => {
+                    bubble.style.display = 'none';
+                }, 500); // 等待动画完成
+            }
+        }
+
+        function showOnlyBubbles(bubbleIds) {
+            // 隐藏所有气泡（除了主气泡）
+            const allBubbles = ['structureBubble', 'principleBubble'];
+            allBubbles.forEach(id => {
+                if (!bubbleIds.includes(id)) {
+                    hideBubble(id);
+                }
+            });
+            
+            // 显示指定气泡
+            bubbleIds.forEach((id, index) => {
+                setTimeout(() => {
+                    showBubble(id);
+                }, index * 200);
+            });
+        }
+
+        function updateMainBubble(text) {
+            const bubbleText = document.getElementById('bubbleText');
+            bubbleText.innerHTML = text;
+            
+            // 添加强调效果
+            const bubble = document.getElementById('mainBubble');
+            bubble.style.transform = 'scale(1.05)';
+            setTimeout(() => {
+                bubble.style.transform = 'scale(1)';
+            }, 200);
+        }
+
+        function highlightBubbleSection(sectionId, highlight = true) {
+            const section = document.getElementById(sectionId);
+            if (section) {
+                if (highlight) {
+                    section.style.transform = 'scale(1.05)';
+                    section.style.boxShadow = '0 12px 35px rgba(102, 126, 234, 0.5)';
+                    section.style.borderColor = 'rgba(255, 255, 255, 0.6)';
+                } else {
+                    section.style.transform = 'scale(1)';
+                    section.style.boxShadow = '0 8px 25px rgba(102, 126, 234, 0.3)';
+                    section.style.borderColor = 'rgba(255, 255, 255, 0.2)';
+                }
+            }
+        }
+
+        // 初始化应用
+        function initApp() {
+            init3D();
+            setupEventListeners();
+            createBackgroundParticles();
+            
+            // 添加欢迎信息
+            setTimeout(() => {
+                updateMainBubble('🔍 欢迎使用<span class="bubble-highlight">3D放大镜</span>教学平台！点击右侧按钮开始探索放大镜的奥秘吧！');
+                document.getElementById('infoText').textContent = '欢迎来到3D放大镜学习平台！点击右侧按钮开始探索，用手指或鼠标旋转、缩放视图。';
+            }, 1000);
+        }
+
+        // 当页面加载完成后初始化
+        window.addEventListener('load', initApp);
+    </script>
+</body>
+</html>
